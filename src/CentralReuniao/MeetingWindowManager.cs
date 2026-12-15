@@ -106,7 +106,7 @@ public sealed class MeetingWindowManager : IDisposable
         else if (_jwPresentation != IntPtr.Zero && !IsWindow(_jwPresentation))
             _jwPresentation = IntPtr.Zero;
 
-        WriteZoomDiagnostics(zoomWindows, jwWindows);
+        // Relatórios automáticos de diagnóstico na Área de Trabalho desativados.
 
         // No Zoom, somente a janela principal da reunião vai para a metade
         // esquerda. Não redimensionar popups (Participantes, Mais controles,
