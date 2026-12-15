@@ -7,18 +7,37 @@ namespace CentralReuniao;
 
 public readonly record struct AudioMeterReading(double RmsDb, double PeakDb, double LevelPercent, string Status);
 
-/// <summary>Captura o áudio que entra pelo dispositivo de gravação padrão do Windows.</summary>
+public sealed record AudioInputDevice(string Id, string Name, bool IsDefault)
+{
+    public string DisplayName => IsDefault ? $"{Name} (Padrão)" : Name;
+}
+
+/// <summary>Captura áudio de um dispositivo de entrada selecionado no Windows.</summary>
 public sealed class AudioMeterService : IDisposable
 {
-    private sealed class MeterSettings { public int ReferenceOffsetDb { get; set; } }
+    private sealed class MeterSettings
+    {
+        public int ReferenceOffsetDb { get; set; }
+        public string? InputDeviceId { get; set; }
+    }
+
     private WasapiCapture? _capture;
+    private MMDevice? _captureDevice;
     private bool _disposed;
+    private bool _started;
     private int _referenceOffsetDb;
+    private string _selectedDeviceId = string.Empty;
 
     public event Action<AudioMeterReading>? ReadingAvailable;
     public event Action<string>? CaptureStatusChanged;
     public event Action<int>? ReferenceOffsetChanged;
+    public event Action<string, bool, string>? InputDeviceStatusChanged;
+
     public int ReferenceOffsetDb => _referenceOffsetDb;
+    public string SelectedDeviceId => _selectedDeviceId;
+    public string CurrentDeviceName { get; private set; } = "Nenhum dispositivo";
+    public bool IsDeviceConnected { get; private set; }
+    public string CurrentDeviceStatus { get; private set; } = "Aguardando dispositivo de entrada";
 
     public AudioMeterService()
     {
@@ -28,52 +47,153 @@ public sealed class AudioMeterService : IDisposable
             {
                 var settings = JsonSerializer.Deserialize<MeterSettings>(File.ReadAllText(SettingsPath));
                 _referenceOffsetDb = Math.Clamp(settings?.ReferenceOffsetDb ?? 0, -60, 60);
+                _selectedDeviceId = settings?.InputDeviceId ?? string.Empty;
             }
         }
-        catch { _referenceOffsetDb = 0; }
+        catch
+        {
+            _referenceOffsetDb = 0;
+            _selectedDeviceId = string.Empty;
+        }
     }
 
     private static string SettingsPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "CentralReuniao", "audio-meter.json");
 
-    public void AdjustReference(int deltaDb)
+    public IReadOnlyList<AudioInputDevice> GetInputDevices()
     {
-        if (deltaDb != -5 && deltaDb != 5) return;
-        _referenceOffsetDb = Math.Clamp(_referenceOffsetDb + deltaDb, -60, 60);
+        var devices = new List<AudioInputDevice>();
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
-            File.WriteAllText(SettingsPath, JsonSerializer.Serialize(new MeterSettings { ReferenceOffsetDb = _referenceOffsetDb }));
+            using var enumerator = new MMDeviceEnumerator();
+            string? defaultId = null;
+            try
+            {
+                using var defaultDevice = enumerator.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Multimedia);
+                defaultId = defaultDevice.ID;
+            }
+            catch { }
+
+            foreach (var device in enumerator.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active))
+            {
+                try
+                {
+                    devices.Add(new AudioInputDevice(
+                        device.ID,
+                        device.FriendlyName,
+                        string.Equals(device.ID, defaultId, StringComparison.OrdinalIgnoreCase)));
+                }
+                finally
+                {
+                    device.Dispose();
+                }
+            }
         }
         catch { }
-        ReferenceOffsetChanged?.Invoke(_referenceOffsetDb);
+
+        return devices.OrderByDescending(d => d.IsDefault).ThenBy(d => d.Name).ToArray();
     }
 
     public void Start()
     {
-        if (_disposed || _capture is not null) return;
+        if (_disposed || _started) return;
+        _started = true;
+        StartSelectedDevice();
+    }
+
+    public void SelectInputDevice(string deviceId)
+    {
+        if (_disposed || string.IsNullOrWhiteSpace(deviceId)) return;
+        if (string.Equals(_selectedDeviceId, deviceId, StringComparison.OrdinalIgnoreCase)) return;
+
+        _selectedDeviceId = deviceId;
+        SaveSettings();
+
+        if (_started)
+        {
+            StopCapture();
+            StartSelectedDevice();
+        }
+        else
+        {
+            var device = GetInputDevices().FirstOrDefault(d =>
+                string.Equals(d.Id, _selectedDeviceId, StringComparison.OrdinalIgnoreCase));
+            SetDeviceStatus(device?.Name ?? "Dispositivo não encontrado", device is not null,
+                device is null ? "Dispositivo desconectado" : "Dispositivo selecionado");
+        }
+    }
+
+    public void RefreshSelectedDevice()
+    {
+        if (_disposed) return;
+        if (_started)
+        {
+            StopCapture();
+            StartSelectedDevice();
+        }
+    }
+
+    public void AdjustReference(int deltaDb)
+    {
+        if (deltaDb != -5 && deltaDb != 5) return;
+        _referenceOffsetDb = Math.Clamp(_referenceOffsetDb + deltaDb, -60, 60);
+        SaveSettings();
+        ReferenceOffsetChanged?.Invoke(_referenceOffsetDb);
+    }
+
+    private void StartSelectedDevice()
+    {
         try
         {
-            var capture = new WasapiCapture();
+            using var enumerator = new MMDeviceEnumerator();
+            var available = GetInputDevices();
+
+            if (available.Count == 0)
+            {
+                SetDeviceStatus("Nenhum dispositivo de entrada", false, "Nenhuma entrada de áudio disponível");
+                CaptureStatusChanged?.Invoke("Conecte um microfone ou dispositivo de áudio USB.");
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(_selectedDeviceId))
+            {
+                var defaultDevice = available.FirstOrDefault(d => d.IsDefault) ?? available[0];
+                _selectedDeviceId = defaultDevice.Id;
+            }
+
+            var selected = available.FirstOrDefault(d =>
+                string.Equals(d.Id, _selectedDeviceId, StringComparison.OrdinalIgnoreCase));
+
+            if (selected is null)
+            {
+                SetDeviceStatus("Dispositivo selecionado não encontrado", false, "Desconectado — escolha outra entrada ou reconecte o dispositivo");
+                CaptureStatusChanged?.Invoke("A entrada selecionada não está conectada.");
+                return;
+            }
+
+            var device = enumerator.GetDevice(selected.Id);
+            _captureDevice = device;
+            var capture = new WasapiCapture(device);
             capture.DataAvailable += OnDataAvailable;
             capture.RecordingStopped += OnRecordingStopped;
             _capture = capture;
             capture.StartRecording();
-            CaptureStatusChanged?.Invoke("Capturando a entrada de áudio padrão do Windows");
+
+            SetDeviceStatus(selected.Name, true, "Conectado");
+            CaptureStatusChanged?.Invoke("Captando áudio de: " + selected.Name);
         }
         catch (Exception ex)
         {
-            _capture?.Dispose();
-            _capture = null;
+            StopCapture();
+            SetDeviceStatus(CurrentDeviceName, false, "Não foi possível acessar este dispositivo");
             CaptureStatusChanged?.Invoke("Não foi possível iniciar a captura: " + ex.Message);
         }
     }
 
     private void OnDataAvailable(object? sender, WaveInEventArgs e)
     {
-        var capture = _capture;
-        if (capture is null || e.BytesRecorded <= 0) return;
+        if (sender is not WasapiCapture capture || e.BytesRecorded <= 0) return;
         var format = capture.WaveFormat;
         var bytesPerSample = Math.Max(1, format.BitsPerSample / 8);
         double sumSquares = 0, peak = 0;
@@ -130,20 +250,55 @@ public sealed class AudioMeterService : IDisposable
     private void OnRecordingStopped(object? sender, StoppedEventArgs e)
     {
         if (e.Exception is not null)
+        {
+            SetDeviceStatus(CurrentDeviceName, false, "Captura interrompida — verifique a conexão");
             CaptureStatusChanged?.Invoke("Captura interrompida: " + e.Exception.Message);
+        }
+    }
+
+    private void SetDeviceStatus(string name, bool connected, string status)
+    {
+        CurrentDeviceName = name;
+        IsDeviceConnected = connected;
+        CurrentDeviceStatus = status;
+        InputDeviceStatusChanged?.Invoke(name, connected, status);
+    }
+
+    private void SaveSettings()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
+            File.WriteAllText(SettingsPath, JsonSerializer.Serialize(new MeterSettings
+            {
+                ReferenceOffsetDb = _referenceOffsetDb,
+                InputDeviceId = _selectedDeviceId
+            }));
+        }
+        catch { }
+    }
+
+    private void StopCapture()
+    {
+        var capture = _capture;
+        _capture = null;
+        if (capture is not null)
+        {
+            capture.DataAvailable -= OnDataAvailable;
+            capture.RecordingStopped -= OnRecordingStopped;
+            try { capture.StopRecording(); } catch { }
+            capture.Dispose();
+        }
+
+        _captureDevice?.Dispose();
+        _captureDevice = null;
     }
 
     public void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
-        if (_capture is not null)
-        {
-            _capture.DataAvailable -= OnDataAvailable;
-            _capture.RecordingStopped -= OnRecordingStopped;
-            try { _capture.StopRecording(); } catch { }
-            _capture.Dispose();
-            _capture = null;
-        }
+        _started = false;
+        StopCapture();
     }
 }
