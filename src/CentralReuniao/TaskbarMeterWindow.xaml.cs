@@ -10,6 +10,7 @@ public partial class TaskbarMeterWindow : Window
 {
     private readonly AudioMeterService _audio;
     private AudioMeterWindow? _fullMeterWindow;
+    private bool _showJwNext = true;
 
     public TaskbarContentHost TaskbarContentHost { get; }
     public event Action<string>? PresentationSelected;
@@ -68,27 +69,11 @@ public partial class TaskbarMeterWindow : Window
         _fullMeterWindow.Activate();
     }
 
-    private void ShowJw_Click(object sender, RoutedEventArgs e)
+    private void TogglePresentation_Click(object sender, RoutedEventArgs e)
     {
-        WriteControlDiagnostic("CLICK RECEBIDO: botão JW");
-        PresentationSelected?.Invoke("JW");
-    }
-
-    private void ShowZoom_Click(object sender, RoutedEventArgs e)
-    {
-        WriteControlDiagnostic("CLICK RECEBIDO: botão ZOOM");
-        PresentationSelected?.Invoke("Zoom");
-    }
-
-    private static void WriteControlDiagnostic(string message)
-    {
-        try
-        {
-            var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-            var file = System.IO.Path.Combine(desktop, "CentralReuniao-window-diagnostics.log");
-            System.IO.File.AppendAllText(file, $"{Environment.NewLine}[BOTÃO {DateTime.Now:HH:mm:ss.fff}] {message}{Environment.NewLine}");
-        }
-        catch { }
+        var app = _showJwNext ? "JW" : "Zoom";
+        PresentationSelected?.Invoke(app);
+        _showJwNext = !_showJwNext;
     }
 
     private void CloseCentral_Click(object sender, RoutedEventArgs e)
