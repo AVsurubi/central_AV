@@ -9,8 +9,8 @@ namespace CentralReuniao;
 
 /// <summary>
 /// Mantém Zoom à esquerda e JW Library à direita no notebook.
-/// As duas janelas secundárias de apresentação ficam sobrepostas na TV.
-/// Por padrão, JW Library fica na frente; os botões alternam a ordem.
+/// A apresentação secundária do JW permanece na TV; a do Zoom alterna
+/// entre tela cheia na TV e minimizada no notebook.
 /// </summary>
 public sealed class MeetingWindowManager : IDisposable
 {
@@ -21,8 +21,8 @@ public sealed class MeetingWindowManager : IDisposable
     private const uint SwpNoActivate = 0x0010;
     private const uint SwpShowWindow = 0x0040;
     private const int SwRestore = 9;
-    private const int SwMaximize = 3;
     private const int SwMinimize = 6;
+    private const int SwMaximize = 3;
     private static readonly IntPtr HwndTopmost = new(-1);
     private static readonly IntPtr HwndNotTopmost = new(-2);
 
@@ -33,7 +33,6 @@ public sealed class MeetingWindowManager : IDisposable
     private IntPtr _zoomPresentation;
     private IntPtr _zoomMainWindow;
     private string _frontPresentation = "JW";
-    private bool _presentationOrderInitialized;
     private static DateTime _lastZoomDiagnostic = DateTime.MinValue;
     private static readonly object DiagnosticLock = new();
 
@@ -41,31 +40,17 @@ public sealed class MeetingWindowManager : IDisposable
 
     public void Start()
     {
-        // Cada inicialização precisa descobrir novamente qual ConfMultiTab
-        // contém o conteúdo compartilhado. Não reutilizar a classificação de
-        // uma execução anterior: o Zoom pode inverter/recriar as janelas entre
-        // reuniões e deixar um HWND válido apontando para os controles.
-        _zoomPresentation = IntPtr.Zero;
-        _zoomMainWindow = IntPtr.Zero;
-        _presentationOrderInitialized = false;
-        WriteControlDiagnostic("INICIALIZAÇÃO: classificação das janelas Zoom reiniciada.");
-
         _timer.Start();
         ArrangeAll();
     }
 
     public void SelectPresentation(string app)
     {
-        WriteControlDiagnostic($"COMANDO RECEBIDO: [{app}]");
-        if (_disposed || app is not ("JW" or "Zoom"))
-        {
-            WriteControlDiagnostic($"COMANDO IGNORADO: app inválido ou gerenciador encerrado. app=[{app}] disposed={_disposed}");
-            return;
-        }
+        if (_disposed || app is not ("JW" or "Zoom")) return;
         _frontPresentation = app;
+        // Atualiza os identificadores no momento do clique. Se o Zoom/JW acabou
+        // de criar a janela secundária, ela passa a ser localizada imediatamente.
         ArrangeAll();
-        WriteControlDiagnostic($"APÓS ARRANGE: JW=0x{_jwPresentation.ToInt64():X}; ZOOM=0x{_zoomPresentation.ToInt64():X}; escolhido={_frontPresentation}");
-        ApplyPresentationOrder();
     }
 
     private void ArrangeAll()
@@ -89,9 +74,12 @@ public sealed class MeetingWindowManager : IDisposable
         // mas já não representar a janela secundária. Só aceitamos como apresentação
         // a ConfMultiTab que efetivamente esteja no monitor externo.
         // Preservar a identidade da apresentação enquanto o HWND continuar
-        // sendo uma das janelas de reunião atuais. Depois de movê-la para a TV,
-        // a posição física deixa de servir como critério de identificação.
-        // Só classificar novamente quando o Zoom destruir/substituir esse HWND.
+        // sendo uma janela válida da classe de reunião. Uma apresentação
+        // minimizada/oculta pode desaparecer de FindWindows (que enumera apenas
+        // janelas visíveis); por isso NÃO exigir zoomWindows.Contains aqui.
+        // Assim preservamos o HWND e conseguimos restaurá-lo quando o botão ZOOM
+        // for clicado. Só classificar novamente quando o Zoom destruir/substituir
+        // esse HWND.
         var detectedZoomPresentation = external is null
             ? IntPtr.Zero
             : (_zoomPresentation != IntPtr.Zero &&
@@ -108,7 +96,6 @@ public sealed class MeetingWindowManager : IDisposable
         if (detectedZoomPresentation != _zoomPresentation)
         {
             _zoomPresentation = detectedZoomPresentation;
-            _presentationOrderInitialized = false;
         }
 
         // Reidentificar a apresentação do JW em cada ciclo evita manter
@@ -137,25 +124,34 @@ public sealed class MeetingWindowManager : IDisposable
         if (jwMain != IntPtr.Zero)
             PlaceIfNeeded(jwMain, right, bringToFront: true);
 
-        // Não reposicionar a apresentação a cada ciclo: o compartilhamento de
-        // tela permanece estável até que o operador escolha outro botão.
+        // JW fica sempre na TV; Zoom alterna entre TV e minimizado no notebook.
         if (external is not null)
         {
-            // Ajustar as apresentações exatamente ao retângulo da TV. O teste
-            // anterior aceitava janelas com apenas 80% da área e, por isso,
-            // deixava apresentações em janela em vez de tela cheia.
             if (_jwPresentation != IntPtr.Zero && IsWindow(_jwPresentation) &&
                 !IsWindowOnMonitor(_jwPresentation, external.Bounds))
                 MoveToExternal(_jwPresentation, external.Bounds);
-            if (_zoomPresentation != IntPtr.Zero && IsWindow(_zoomPresentation) &&
-                !IsWindowOnMonitor(_zoomPresentation, external.Bounds))
-                MoveToExternal(_zoomPresentation, external.Bounds);
 
-            if (!_presentationOrderInitialized &&
-                _jwPresentation != IntPtr.Zero && _zoomPresentation != IntPtr.Zero)
+            if (_zoomPresentation != IntPtr.Zero && IsWindow(_zoomPresentation))
             {
-                ApplyPresentationOrder();
-                _presentationOrderInitialized = true;
+                if (_frontPresentation == "Zoom")
+                {
+                    if (IsIconic(_zoomPresentation) ||
+                        !IsWindowOnMonitor(_zoomPresentation, external.Bounds))
+                        MoveToExternal(_zoomPresentation, external.Bounds);
+
+                    SetWindowPos(_zoomPresentation, HwndTopmost, 0, 0, 0, 0,
+                        SwpNoMove | SwpNoSize | SwpNoActivate | SwpShowWindow);
+                    if (_jwPresentation != IntPtr.Zero && IsWindow(_jwPresentation))
+                        SetWindowPos(_jwPresentation, HwndNotTopmost, 0, 0, 0, 0,
+                            SwpNoMove | SwpNoSize | SwpNoActivate | SwpShowWindow);
+                }
+                else
+                {
+                    MinimizeZoomOnNotebook(_zoomPresentation, primary.Bounds);
+                    if (_jwPresentation != IntPtr.Zero && IsWindow(_jwPresentation))
+                        SetWindowPos(_jwPresentation, HwndTopmost, 0, 0, 0, 0,
+                            SwpNoMove | SwpNoSize | SwpNoActivate | SwpShowWindow);
+                }
             }
         }
     }
@@ -176,53 +172,67 @@ public sealed class MeetingWindowManager : IDisposable
         System.Drawing.Rectangle primaryBounds,
         System.Drawing.Rectangle externalBounds)
     {
-        // As duas janelas ConfMultiTab têm a mesma classe e título.
-        // Na configuração observada pelo usuário, elas estão invertidas em
-        // relação à regra anterior: a janela que nasce na TV é a apresentação
-        // compartilhada; a que nasce no notebook contém os controles.
-        // Identificar a apresentação pela janela que intersecta o monitor
-        // externo ANTES de movê-la. Depois, preservar seu HWND mesmo após
-        // reposicioná-la para a TV.
+        // As duas janelas de reunião do Zoom usam a mesma classe e título.
+        // O usuário confirmou visualmente que, no cenário atual, a janela que
+        // nasce no NOTEBOOK contém o conteúdo compartilhado, enquanto a janela
+        // que nasce na TV contém os controles da reunião.
+        //
+        // Portanto, quando há exatamente duas ConfMultiTab, identificamos como
+        // apresentação a que está no monitor primário. Após a primeira detecção,
+        // ArrangeAll preserva o HWND em _zoomPresentation mesmo depois de movê-lo
+        // para a TV; não voltar a classificar pela posição a cada ciclo.
         var candidates = windows
             .Where(h => string.Equals(GetClassNameString(h),
                 "ConfMultiTabContentWndClass", StringComparison.Ordinal))
             .ToList();
 
+        // Uma única janela não permite distinguir com segurança apresentação
+        // e controles. Aguardamos a segunda janela aparecer.
         if (candidates.Count != 2)
             return IntPtr.Zero;
 
+        // Regra confirmada pelo usuário: a ConfMultiTab que está no NOTEBOOK
+        // contém o conteúdo compartilhado e deve ir para a TV. A que está na TV
+        // contém os controles e deve permanecer no notebook.
+        // Exigimos evidência simultânea nos dois monitores: uma candidata no
+        // primário e a outra no externo. Isso evita classificar duas janelas
+        // ainda agrupadas no mesmo monitor ou escolher um HWND por engano.
+        var onPrimary = candidates
+            .Where(h => GetIntersectionArea(h, primaryBounds) > 0)
+            .OrderByDescending(h => GetIntersectionArea(h, primaryBounds))
+            .FirstOrDefault();
+
         var onExternal = candidates
-            .Where(h => GetWindowRect(h, out var r) &&
-                r.Left < externalBounds.Right &&
-                r.Right > externalBounds.Left &&
-                r.Top < externalBounds.Bottom &&
-                r.Bottom > externalBounds.Top)
+            .Where(h => GetIntersectionArea(h, externalBounds) > 0)
             .OrderByDescending(h => GetIntersectionArea(h, externalBounds))
             .FirstOrDefault();
 
-        if (onExternal != IntPtr.Zero)
-            return onExternal;
+        if (onPrimary != IntPtr.Zero &&
+            onExternal != IntPtr.Zero &&
+            onPrimary != onExternal)
+            return onPrimary;
 
-        // Em algumas inicializações, o Zoom cria as duas ConfMultiTab primeiro
-        // no notebook. Nesse estado transitório, a janela maior ocupa toda a
-        // área principal do Zoom e a menor é a saída secundária de apresentação.
-        // Selecionar a menor somente quando houver exatamente duas candidatas;
-        // depois de movida para a TV, a regra acima passa a identificá-la pela
-        // interseção com o monitor externo.
-        if (candidates.Count == 2)
+        // Caso as duas janelas estejam no notebook (a apresentação pode estar
+        // atrás da janela principal de controles), a posição do monitor não
+        // permite distingui-las. EnumWindows retorna as janelas em ordem Z,
+        // da frente para trás. Como os controles permanecem à frente e a
+        // apresentação fica atrás, selecionamos a última ConfMultiTab visível
+        // que intersecta o monitor primário.
+        var primaryCandidatesInZOrder = new List<IntPtr>();
+        EnumWindows((handle, _) =>
         {
-            var orderedByArea = candidates
-                .OrderBy(GetWindowArea)
-                .ToList();
-            var smaller = orderedByArea[0];
-            var larger = orderedByArea[1];
+            if (candidates.Contains(handle) &&
+                IsWindowVisible(handle) &&
+                GetIntersectionArea(handle, primaryBounds) > 0)
+                primaryCandidatesInZOrder.Add(handle);
+            return true;
+        }, IntPtr.Zero);
 
-            if (GetWindowArea(smaller) > 0 &&
-                GetWindowArea(smaller) < GetWindowArea(larger))
-                return smaller;
-        }
+        if (primaryCandidatesInZOrder.Count == 2)
+            return primaryCandidatesInZOrder[^1];
 
-        // Se não for possível distinguir com segurança, aguardar outro ciclo.
+        // Se não houver evidência suficiente, aguardamos o próximo ciclo
+        // em vez de inverter as funções por tentativa.
         return IntPtr.Zero;
     }
 
@@ -304,54 +314,20 @@ public sealed class MeetingWindowManager : IDisposable
         }
     }
 
-    private void ApplyPresentationOrder()
+    private static void MinimizeZoomOnNotebook(
+        IntPtr handle, System.Drawing.Rectangle primaryBounds)
     {
-        var selected = _frontPresentation == "JW" ? _jwPresentation : _zoomPresentation;
-        var behind = _frontPresentation == "JW" ? _zoomPresentation : _jwPresentation;
-        WriteControlDiagnostic($"APLICAR ORDEM: frente={_frontPresentation}; selecionada=0x{selected.ToInt64():X} válida={selected != IntPtr.Zero && IsWindow(selected)}; atrás=0x{behind.ToInt64():X} válida={behind != IntPtr.Zero && IsWindow(behind)}");
+        if (handle == IntPtr.Zero || !IsWindow(handle) || IsIconic(handle))
+            return;
 
-        // Ao escolher JW, minimizar explicitamente apenas a janela secundária
-        // do Zoom. Isso evita que a janela de apresentação do Zoom continue
-        // cobrindo a saída do JW mesmo depois de sair do grupo TopMost.
-        // Ao escolher Zoom, apenas retirar o JW do grupo TopMost: não minimizar
-        // a apresentação do JW, preservando sua sessão de segunda tela.
-        if (behind != IntPtr.Zero && IsWindow(behind))
-        {
-            if (_frontPresentation == "JW" && behind == _zoomPresentation)
-            {
-                var wasVisible = ShowWindow(behind, SwMinimize);
-                WriteControlDiagnostic($"MINIMIZAR APRESENTAÇÃO SECUNDÁRIA DO ZOOM: HWND=0x{behind.ToInt64():X}; retorno={wasVisible}");
-            }
-            else
-            {
-                SetWindowPosLogged(behind, HwndNotTopmost,
-                    SwpNoMove | SwpNoSize | SwpNoActivate | SwpShowWindow, "Enviar apresentação para trás");
-            }
-        }
-
-        if (selected != IntPtr.Zero && IsWindow(selected))
-        {
-            // Restaurar a apresentação escolhida antes de colocá-la na frente.
-            // É necessário restaurar o Zoom quando o operador alternar de JW
-            // para Zoom, pois sua janela secundária terá sido minimizada.
-            var restored = ShowWindow(selected, SwRestore);
-            WriteControlDiagnostic($"RESTAURAR APRESENTAÇÃO SELECIONADA: HWND=0x{selected.ToInt64():X}; retorno={restored}");
-            SetWindowPosLogged(selected, HwndTopmost,
-                SwpNoMove | SwpNoSize | SwpNoActivate | SwpShowWindow, "Trazer apresentação selecionada para frente");
-        }
-        else
-            WriteControlDiagnostic($"FALHA: janela escolhida para [{_frontPresentation}] não localizada.");
-    }
-
-    private static void WriteControlDiagnostic(string message)
-    {
-        try
-        {
-            var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-            var file = Path.Combine(desktop, "CentralReuniao-window-diagnostics.log");
-            File.AppendAllText(file, $"{Environment.NewLine}[CONTROLE {DateTime.Now:HH:mm:ss.fff}] {message}{Environment.NewLine}");
-        }
-        catch { }
+        // Guardar a posição restaurada no notebook antes de minimizar.
+        ShowWindow(handle, SwRestore);
+        var width = Math.Max(640, (int)(primaryBounds.Width * 0.70));
+        var height = Math.Max(400, (int)(primaryBounds.Height * 0.70));
+        SetWindowPos(handle, HwndNotTopmost,
+            primaryBounds.Left + 20, primaryBounds.Top + 20, width, height,
+            SwpNoActivate | SwpShowWindow);
+        ShowWindow(handle, SwMinimize);
     }
 
     private static bool IsLargeMeetingWindow(IntPtr candidate, IntPtr main)
@@ -429,7 +405,7 @@ public sealed class MeetingWindowManager : IDisposable
         return width * (long)height;
     }
 
-    private static List<IntPtr> FindWindows(string app)
+    private List<IntPtr> FindWindows(string app)
     {
         var windows = new List<(IntPtr Handle, long Area)>();
         EnumWindows((handle, _) =>
@@ -452,7 +428,10 @@ public sealed class MeetingWindowManager : IDisposable
             {
                 var area = Math.Max(0, rect.Right - rect.Left) *
                            (long)Math.Max(0, rect.Bottom - rect.Top);
-                if (area > 10_000) windows.Add((handle, area));
+                // A janela secundária do Zoom continua sendo necessária para
+                // alternar de volta mesmo enquanto está minimizada no notebook.
+                if (area > 10_000 || (isZoom && IsIconic(handle)))
+                    windows.Add((handle, area));
             }
             return true;
         }, IntPtr.Zero);
@@ -733,6 +712,7 @@ public sealed class MeetingWindowManager : IDisposable
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr childAfter, string className, string? windowName);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hWnd);
     [DllImport("user32.dll")] private static extern bool IsWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hWnd);
     [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hWnd, uint command);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hWnd, StringBuilder className, int max);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int max);
