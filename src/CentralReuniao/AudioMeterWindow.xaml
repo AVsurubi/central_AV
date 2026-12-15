@@ -1,8 +1,8 @@
 <Window x:Class="CentralReuniao.AudioMeterWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Medidor de Áudio" Width="620" Height="430"
-        MinWidth="520" MinHeight="360" WindowStartupLocation="CenterScreen"
+        Title="Medidor de Áudio" Width="620" Height="500"
+        MinWidth="520" MinHeight="440" WindowStartupLocation="CenterScreen"
         Background="#15181E" Foreground="#F4F5F7">
     <Grid Margin="28">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -10,8 +10,23 @@
             <TextBlock Text="CENTRAL DE REUNIÃO" FontSize="11" FontWeight="Bold" Foreground="#D6A84F"/>
             <TextBlock Text="Medidor de áudio" FontSize="28" FontWeight="SemiBold" Margin="0,7,0,4"/>
             <TextBlock x:Name="StatusText" Text="Iniciando captura da entrada de áudio..." Foreground="#AEB5C1"/>
+            <Grid Margin="0,14,0,0">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="DISPOSITIVO DE ENTRADA" FontSize="10" FontWeight="Bold" Foreground="#D6A84F" Margin="0,0,0,5"/>
+                    <ComboBox x:Name="InputDeviceCombo" Height="34" MinWidth="300"
+                              Background="#293341" Foreground="#F4F5F7" BorderBrush="#465365"
+                              DisplayMemberPath="DisplayName" SelectedValuePath="Id"
+                              SelectionChanged="InputDeviceCombo_SelectionChanged"/>
+                </StackPanel>
+                <Button Grid.Column="1" Content="Atualizar" Click="RefreshDevices_Click"
+                        Padding="14,7" Margin="10,17,0,0" VerticalAlignment="Top"
+                        Background="#343D4B" Foreground="White" BorderThickness="0"/>
+            </Grid>
+            <TextBlock x:Name="DeviceStatusText" Text="Verificando dispositivo..." FontSize="11"
+                       Foreground="#AEB5C1" Margin="0,6,0,0"/>
         </StackPanel>
-        <Border Grid.Row="1" Background="#202630" CornerRadius="16" Padding="22" Margin="0,22,0,18">
+        <Border Grid.Row="1" Background="#202630" CornerRadius="16" Padding="22" Margin="0,18,0,18">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
