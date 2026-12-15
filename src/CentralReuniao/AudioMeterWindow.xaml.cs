@@ -52,8 +52,8 @@ public partial class AudioMeterWindow : Window
     {
         DeviceStatusText.Text = $"{(connected ? "● Conectado" : "● Desconectado")}  •  {name}  •  {status}";
         DeviceStatusText.Foreground = connected
-            ? new SolidColorBrush(Color.FromRgb(46, 204, 113))
-            : new SolidColorBrush(Color.FromRgb(239, 83, 80));
+            ? new SolidColorBrush(System.Windows.Media.Color.FromRgb(46, 204, 113))
+            : new SolidColorBrush(System.Windows.Media.Color.FromRgb(239, 83, 80));
     }
 
     private void RefreshInputDevices(bool restartCapture)
@@ -100,9 +100,9 @@ public partial class AudioMeterWindow : Window
     // Usa explicitamente o Brush do WPF para evitar conflito com Windows Forms.
     private static System.Windows.Media.Brush StatusBrush(string status) => status switch
     {
-        "IDEAL" => new SolidColorBrush(Color.FromRgb(46, 204, 113)),
-        "BAIXO" or "ALTO" => new SolidColorBrush(Color.FromRgb(241, 196, 15)),
-        _ => new SolidColorBrush(Color.FromRgb(239, 83, 80))
+        "IDEAL" => new SolidColorBrush(System.Windows.Media.Color.FromRgb(46, 204, 113)),
+        "BAIXO" or "ALTO" => new SolidColorBrush(System.Windows.Media.Color.FromRgb(241, 196, 15)),
+        _ => new SolidColorBrush(System.Windows.Media.Color.FromRgb(239, 83, 80))
     };
 
     private void DecreaseReference_Click(object sender, RoutedEventArgs e) => _audio.AdjustReference(-5);
