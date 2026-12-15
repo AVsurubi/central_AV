@@ -1,0 +1,39 @@
+<Window x:Class="CentralReuniao.TaskbarMeterWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="360" Height="42" AllowsTransparency="True" Background="Transparent"
+        WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False">
+    <Border Background="#202630" CornerRadius="8" Padding="7,4" BorderBrush="#3B4655" BorderThickness="1">
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel VerticalAlignment="Center" Margin="0,0,7,0">
+                <TextBlock Text="ÁUDIO" FontSize="9" FontWeight="Bold" Foreground="#D6A84F"/>
+                <TextBlock x:Name="CompactDbText" Text="-120.0 dBFS" FontSize="7" Foreground="#AEB5C1"/>
+            </StackPanel>
+            <Border Grid.Column="1" VerticalAlignment="Center" Cursor="Hand" Padding="2,4"
+                    MouseLeftButtonUp="OpenMeter_Click" ToolTip="Abrir medidor completo">
+                <StackPanel>
+                    <ProgressBar x:Name="CompactLevelBar" Height="7" Minimum="0" Maximum="100" Value="0"
+                                 Background="#394352" Foreground="#16A34A" BorderThickness="0"/>
+                    <TextBlock x:Name="CompactStatusText" Text="INICIANDO MEDIDOR" FontSize="9"
+                               FontWeight="Bold" Foreground="#AEB5C1" Margin="0,3,0,0"/>
+                </StackPanel>
+            </Border>
+            <Button Grid.Column="2" Content="JW" Width="35" Height="25" Margin="7,0,0,0" FontSize="9" FontWeight="Bold"
+                    ToolTip="Mostrar apresentação do JW Library na TV" Background="#80632E" Foreground="White" BorderThickness="0"
+                    Click="ShowJw_Click" VerticalAlignment="Center"/>
+            <Button Grid.Column="3" Content="ZOOM" Width="43" Height="25" Margin="4,0,0,0" FontSize="8" FontWeight="Bold"
+                    ToolTip="Mostrar apresentação do Zoom na TV" Background="#343D4B" Foreground="White" BorderThickness="0"
+                    Click="ShowZoom_Click" VerticalAlignment="Center"/>
+            <Button Grid.Column="4" Content="×" Width="25" Height="25" Margin="5,0,0,0" FontSize="17" FontWeight="Bold" Padding="0"
+                    ToolTip="Fechar Central de Reunião" Background="#713D3D" Foreground="White" BorderThickness="0"
+                    Click="CloseCentral_Click" VerticalAlignment="Center"/>
+        </Grid>
+    </Border>
+</Window>
