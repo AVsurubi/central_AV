@@ -97,7 +97,7 @@ public partial class AudioMeterWindow : Window
     private void UpdateReferenceText(int offset) =>
         ReferenceText.Text = $"Referência: {(offset > 0 ? "+" : "")}{offset} dB";
 
-    private static System.Windows.Media.Brush StatusBrush(string status) => status switch
+    // Usa explicitamente o Brush do WPF para evitar conflito com Windows Forms.\n    private static System.Windows.Media.Brush StatusBrush(string status) => status switch
     {
         "IDEAL" => new SolidColorBrush(Color.FromRgb(46, 204, 113)),
         "BAIXO" or "ALTO" => new SolidColorBrush(Color.FromRgb(241, 196, 15)),
