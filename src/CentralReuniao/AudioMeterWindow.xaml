@@ -115,9 +115,16 @@
                         <TextBlock Text="Calibração (soma um valor fixo à leitura)" Foreground="#9AA8AF" Margin="0,16,0,7"/>
                         <Grid>
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                            <Button Content="−" Click="DecreaseReference_Click" Width="64" Height="42" Background="#26323D" Foreground="White" BorderThickness="0"/>
+                            <Button Content="−" Click="DecreaseCalibration_Click" Width="64" Height="42" Background="#26323D" Foreground="White" BorderThickness="0"/>
                             <TextBlock x:Name="ReferenceText" Grid.Column="1" Text="+0,0 dB" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            <Button Grid.Column="2" Content="+" Click="IncreaseReference_Click" Width="64" Height="42" Background="#26323D" Foreground="White" BorderThickness="0"/>
+                            <Button Grid.Column="2" Content="+" Click="IncreaseCalibration_Click" Width="64" Height="42" Background="#26323D" Foreground="White" BorderThickness="0"/>
+                        </Grid>
+                        <TextBlock Text="Ajuste da faixa ideal" Foreground="#9AA8AF" Margin="0,16,0,7"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <Button Content="− 5 dB" Click="DecreaseReference_Click" Padding="14,8" Background="#26323D" Foreground="White" BorderThickness="0"/>
+                            <TextBlock x:Name="RangeReferenceText" Grid.Column="1" Text="Faixa: 0 dB" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <Button Grid.Column="2" Content="+ 5 dB" Click="IncreaseReference_Click" Padding="14,8" Background="#26323D" Foreground="White" BorderThickness="0"/>
                         </Grid>
                         <CheckBox x:Name="FlashOnClipCheck" Content="Piscar a tela ao estourar (sem som)" IsChecked="True"
                                   Foreground="#E5EBEF" Margin="0,18,0,0"/>
