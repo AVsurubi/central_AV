@@ -30,6 +30,7 @@ public partial class AudioMeterWindow : Window
 
         UpdateReferenceText(_audio.ReferenceOffsetDb);
         UpdateCalibrationText(_audio.CalibrationOffsetDb);
+        UpdateCalibrationText(_audio.CalibrationOffsetDb);
         SpeedCombo.SelectedIndex = _audio.SpeedMode == "Rápido" ? 0 : _audio.SpeedMode == "Lento" ? 2 : 1;
         ChannelCombo.SelectedIndex = _audio.ChannelMode == "Esquerdo" ? 1 : _audio.ChannelMode == "Direito" ? 2 : 0;
         RefreshInputDevices(false);
@@ -233,6 +234,18 @@ public partial class AudioMeterWindow : Window
         "ALTO" => "Reduza um pouco o nível de entrada.",
         _ => "Atenção: nível muito alto, reduza o ganho."
     };
+
+    private void DecreaseCalibration_Click(object sender, RoutedEventArgs e)
+    {
+        _audio.AdjustCalibration(-0.5);
+        UpdateCalibrationText(_audio.CalibrationOffsetDb);
+    }
+
+    private void IncreaseCalibration_Click(object sender, RoutedEventArgs e)
+    {
+        _audio.AdjustCalibration(0.5);
+        UpdateCalibrationText(_audio.CalibrationOffsetDb);
+    }
 
     private void DecreaseCalibration_Click(object sender, RoutedEventArgs e)
     {
