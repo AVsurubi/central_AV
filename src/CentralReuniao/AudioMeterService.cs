@@ -310,9 +310,9 @@ public sealed class AudioMeterService : IDisposable
     private string Classify(double db)
     {
         var veryLow = -36 + _referenceOffsetDb;
-        var low = -24 + _referenceOffsetDb;
-        var high = -12 + _referenceOffsetDb;
-        var veryHigh = -6 + _referenceOffsetDb;
+        var low = -18 + _referenceOffsetDb;
+        var high = -6 + _referenceOffsetDb;
+        var veryHigh = -3 + _referenceOffsetDb;
         if (db < veryLow) return "MUITO BAIXO";
         if (db < low) return "BAIXO";
         if (db <= high) return "IDEAL";
