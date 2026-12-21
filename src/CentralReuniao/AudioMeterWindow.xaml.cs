@@ -212,14 +212,14 @@ public partial class AudioMeterWindow : Window
     private void UpdateCalibrationText(double offset) =>
         ReferenceText.Text = $"{(offset >= 0 ? "+" : "")}{offset:0.0} dB";
 
-    private static Brush StatusBrush(string status) => status switch
+    private static System.Windows.Media.Brush StatusBrush(string status) => status switch
     {
         "IDEAL" => new SolidColorBrush(Color.FromRgb(67, 207, 155)),
         "BAIXO" or "ALTO" => new SolidColorBrush(Color.FromRgb(238, 184, 75)),
         _ => new SolidColorBrush(Color.FromRgb(239, 95, 89))
     };
 
-    private static Brush StatusBackground(string status) => status switch
+    private static System.Windows.Media.Brush StatusBackground(string status) => status switch
     {
         "IDEAL" => new SolidColorBrush(Color.FromRgb(25, 78, 63)),
         "BAIXO" or "ALTO" => new SolidColorBrush(Color.FromRgb(85, 64, 30)),
