@@ -297,8 +297,9 @@ public sealed class AudioMeterService : IDisposable
         var elapsed = _lastReadingUtc == DateTime.MinValue ? 0.05 : Math.Clamp((now - _lastReadingUtc).TotalSeconds, 0.01, 0.25);
         _lastReadingUtc = now;
 
-        var smoothing = _speedMode == "Rápido" ? 0.82 : _speedMode == "Lento" ? 0.24 : 0.48;
-        _smoothedRmsDb = _smoothedRmsDb <= -119 ? rawRmsDb : _smoothedRmsDb + (rawRmsDb - _smoothedRmsDb) * smoothing;
+        // A velocidade selecionada afeta somente o retorno visual do Peak Hold.
+        // A leitura instantânea RMS permanece sem suavização, como na versão estável.
+        _smoothedRmsDb = rawRmsDb;
 
         if (peakDb > _peakHoldDb)
         {
@@ -314,8 +315,8 @@ public sealed class AudioMeterService : IDisposable
         _maximumPeakDb = Math.Max(_maximumPeakDb, peakDb);
         if (rawPeakDb >= -0.1) Interlocked.Increment(ref _clippingCount);
 
-        var level = Math.Clamp((_smoothedRmsDb + 60.0) / 60.0 * 100.0, 0, 100);
-        ReadingAvailable?.Invoke(new AudioMeterReading(_smoothedRmsDb, peakDb, level,
+        var level = Math.Clamp((rawRmsDb + 60.0) / 60.0 * 100.0, 0, 100);
+        ReadingAvailable?.Invoke(new AudioMeterReading(rawRmsDb, peakDb, level,
             Classify(_peakHoldDb), _peakHoldDb, _maximumPeakDb, _clippingCount, ToDb(leftPeak) + _calibrationOffsetDb, ToDb(rightPeak) + _calibrationOffsetDb));
     }
 
