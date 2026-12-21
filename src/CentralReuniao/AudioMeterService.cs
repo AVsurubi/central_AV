@@ -5,7 +5,7 @@ using System.Text.Json;
 
 namespace CentralReuniao;
 
-public readonly record struct AudioMeterReading(double RmsDb, double PeakDb, double LevelPercent, string Status, double PeakHoldDb, double MaximumPeakDb, int ClippingCount);
+public readonly record struct AudioMeterReading(double RmsDb, double PeakDb, double LevelPercent, string Status, double PeakHoldDb, double MaximumPeakDb, int ClippingCount, double LeftPeakDb, double RightPeakDb);
 
 public sealed record AudioInputDevice(string Id, string Name, bool IsDefault)
 {
@@ -228,7 +228,7 @@ public sealed class AudioMeterService : IDisposable
         if (sender is not WasapiCapture capture || e.BytesRecorded <= 0) return;
         var format = capture.WaveFormat;
         var bytesPerSample = Math.Max(1, format.BitsPerSample / 8);
-        double sumSquares = 0, peak = 0;
+        double sumSquares = 0, peak = 0, leftPeak = 0, rightPeak = 0;
         var valid = 0;
 
         for (var offset = 0; offset + bytesPerSample <= e.BytesRecorded; offset += bytesPerSample)
@@ -254,6 +254,9 @@ public sealed class AudioMeterService : IDisposable
             var magnitude = Math.Min(1.0, Math.Abs(sample));
             sumSquares += magnitude * magnitude;
             peak = Math.Max(peak, magnitude);
+            var channel = (offset / bytesPerSample) % Math.Max(1, format.Channels);
+            if (channel == 0) leftPeak = Math.Max(leftPeak, magnitude);
+            else if (channel == 1) rightPeak = Math.Max(rightPeak, magnitude);
             valid++;
         }
 
@@ -283,7 +286,7 @@ public sealed class AudioMeterService : IDisposable
 
         var level = Math.Clamp((_smoothedRmsDb + 60.0) / 60.0 * 100.0, 0, 100);
         ReadingAvailable?.Invoke(new AudioMeterReading(_smoothedRmsDb, peakDb, level,
-            Classify(_peakHoldDb), _peakHoldDb, _maximumPeakDb, _clippingCount));
+            Classify(_peakHoldDb), _peakHoldDb, _maximumPeakDb, _clippingCount, ToDb(leftPeak), ToDb(rightPeak)));
     }
 
     private string Classify(double db)
