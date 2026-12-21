@@ -18,8 +18,13 @@
             <Border Grid.Column="1" VerticalAlignment="Center" Cursor="Hand" Padding="2,4"
                     MouseLeftButtonUp="OpenMeter_Click" ToolTip="Abrir medidor completo">
                 <StackPanel>
-                    <ProgressBar x:Name="CompactLevelBar" Height="7" Minimum="0" Maximum="100" Value="0"
-                                 Background="#394352" Foreground="#16A34A" BorderThickness="0"/>
+                    <Grid Height="9">
+                        <ProgressBar x:Name="CompactLevelBar" Height="7" Minimum="0" Maximum="100" Value="0"
+                                     Background="#394352" Foreground="#16A34A" BorderThickness="0" VerticalAlignment="Center"/>
+                        <Canvas x:Name="CompactPeakCanvas" IsHitTestVisible="False">
+                            <Rectangle x:Name="CompactPeakMarker" Width="2" Height="9" Fill="#F4F7FA"/>
+                        </Canvas>
+                    </Grid>
                     <TextBlock x:Name="CompactStatusText" Text="INICIANDO MEDIDOR" FontSize="9"
                                FontWeight="Bold" Foreground="#AEB5C1" Margin="0,3,0,0"/>
                 </StackPanel>
