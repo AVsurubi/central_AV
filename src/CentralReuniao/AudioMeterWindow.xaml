@@ -104,7 +104,7 @@
                     <StackPanel>
                         <TextBlock Text="Ajustes de medição" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,18"/>
                         <TextBlock Text="Canal medido" Foreground="#9AA8AF" Margin="0,0,0,7"/>
-                        <ComboBox x:Name="ChannelCombo" SelectedIndex="0" Height="40" Background="#26323D" Foreground="#F2F5F7">
+                        <ComboBox x:Name="ChannelCombo" SelectedIndex="0" Height="40" Background="#26323D" Foreground="#F2F5F7" SelectionChanged="ChannelCombo_SelectionChanged">
                             <ComboBoxItem Content="Automático"/><ComboBoxItem Content="Esquerdo"/><ComboBoxItem Content="Direito"/>
                         </ComboBox>
                         <TextBlock Text="Velocidade do medidor" Foreground="#9AA8AF" Margin="0,16,0,7"/>
