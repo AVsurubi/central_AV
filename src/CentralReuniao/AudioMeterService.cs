@@ -20,6 +20,7 @@ public sealed class AudioMeterService : IDisposable
         public int ReferenceOffsetDb { get; set; }
         public string? InputDeviceId { get; set; }
         public string SpeedMode { get; set; } = "Médio";
+        public string ChannelMode { get; set; } = "Automático";
     }
 
     private WasapiCapture? _capture;
@@ -29,6 +30,7 @@ public sealed class AudioMeterService : IDisposable
     private int _referenceOffsetDb;
     private string _selectedDeviceId = string.Empty;
     private string _speedMode = "Médio";
+    private string _channelMode = "Automático";
     private double _peakHoldDb = -120;
     private double _maximumPeakDb = -120;
     private double _smoothedRmsDb = -120;
@@ -43,6 +45,7 @@ public sealed class AudioMeterService : IDisposable
 
     public int ReferenceOffsetDb => _referenceOffsetDb;
     public string SpeedMode => _speedMode;
+    public string ChannelMode => _channelMode;
     public double PeakHoldDb => _peakHoldDb;
     public double MaximumPeakDb => _maximumPeakDb;
     public int ClippingCount => _clippingCount;
@@ -61,6 +64,7 @@ public sealed class AudioMeterService : IDisposable
                 _referenceOffsetDb = Math.Clamp(settings?.ReferenceOffsetDb ?? 0, -60, 60);
                 _selectedDeviceId = settings?.InputDeviceId ?? string.Empty;
                 _speedMode = NormalizeSpeed(settings?.SpeedMode ?? "Médio");
+                _channelMode = NormalizeChannel(settings?.ChannelMode ?? "Automático");
             }
         }
         catch
@@ -146,6 +150,14 @@ public sealed class AudioMeterService : IDisposable
             StartSelectedDevice();
         }
     }
+
+    public void SetChannelMode(string mode)
+    {
+        _channelMode = NormalizeChannel(mode);
+        SaveSettings();
+    }
+
+    private static string NormalizeChannel(string? mode) => mode is "Esquerdo" or "Direito" ? mode : "Automático";
 
     public void SetSpeedMode(string mode)
     {
@@ -252,12 +264,18 @@ public sealed class AudioMeterService : IDisposable
 
             if (double.IsNaN(sample) || double.IsInfinity(sample)) continue;
             var magnitude = Math.Min(1.0, Math.Abs(sample));
-            sumSquares += magnitude * magnitude;
-            peak = Math.Max(peak, magnitude);
             var channel = (offset / bytesPerSample) % Math.Max(1, format.Channels);
             if (channel == 0) leftPeak = Math.Max(leftPeak, magnitude);
             else if (channel == 1) rightPeak = Math.Max(rightPeak, magnitude);
-            valid++;
+            var selectedForMeasurement = _channelMode == "Automático" ||
+                (_channelMode == "Esquerdo" && channel == 0) ||
+                (_channelMode == "Direito" && channel == 1);
+            if (selectedForMeasurement)
+            {
+                sumSquares += magnitude * magnitude;
+                peak = Math.Max(peak, magnitude);
+                valid++;
+            }
         }
 
         if (valid == 0) return;
@@ -330,7 +348,8 @@ public sealed class AudioMeterService : IDisposable
             {
                 ReferenceOffsetDb = _referenceOffsetDb,
                 InputDeviceId = _selectedDeviceId,
-                SpeedMode = _speedMode
+                SpeedMode = _speedMode,
+                ChannelMode = _channelMode
             }));
         }
         catch { }
