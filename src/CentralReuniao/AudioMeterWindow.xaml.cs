@@ -247,18 +247,6 @@ public partial class AudioMeterWindow : Window
         UpdateCalibrationText(_audio.CalibrationOffsetDb);
     }
 
-    private void DecreaseCalibration_Click(object sender, RoutedEventArgs e)
-    {
-        _audio.AdjustCalibration(-0.5);
-        UpdateCalibrationText(_audio.CalibrationOffsetDb);
-    }
-
-    private void IncreaseCalibration_Click(object sender, RoutedEventArgs e)
-    {
-        _audio.AdjustCalibration(0.5);
-        UpdateCalibrationText(_audio.CalibrationOffsetDb);
-    }
-
     private void DecreaseReference_Click(object sender, RoutedEventArgs e) => _audio.AdjustReference(-5);
     private void IncreaseReference_Click(object sender, RoutedEventArgs e) => _audio.AdjustReference(5);
 
