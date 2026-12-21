@@ -21,6 +21,7 @@ public sealed class AudioMeterService : IDisposable
         public string? InputDeviceId { get; set; }
         public string SpeedMode { get; set; } = "Médio";
         public string ChannelMode { get; set; } = "Automático";
+        public double CalibrationOffsetDb { get; set; }
     }
 
     private WasapiCapture? _capture;
@@ -31,6 +32,7 @@ public sealed class AudioMeterService : IDisposable
     private string _selectedDeviceId = string.Empty;
     private string _speedMode = "Médio";
     private string _channelMode = "Automático";
+    private double _calibrationOffsetDb;
     private double _peakHoldDb = -120;
     private double _maximumPeakDb = -120;
     private double _smoothedRmsDb = -120;
@@ -46,6 +48,7 @@ public sealed class AudioMeterService : IDisposable
     public int ReferenceOffsetDb => _referenceOffsetDb;
     public string SpeedMode => _speedMode;
     public string ChannelMode => _channelMode;
+    public double CalibrationOffsetDb => _calibrationOffsetDb;
     public double PeakHoldDb => _peakHoldDb;
     public double MaximumPeakDb => _maximumPeakDb;
     public int ClippingCount => _clippingCount;
@@ -65,6 +68,7 @@ public sealed class AudioMeterService : IDisposable
                 _selectedDeviceId = settings?.InputDeviceId ?? string.Empty;
                 _speedMode = NormalizeSpeed(settings?.SpeedMode ?? "Médio");
                 _channelMode = NormalizeChannel(settings?.ChannelMode ?? "Automático");
+                _calibrationOffsetDb = Math.Clamp(settings?.CalibrationOffsetDb ?? 0, -24, 24);
             }
         }
         catch
@@ -149,6 +153,13 @@ public sealed class AudioMeterService : IDisposable
             StopCapture();
             StartSelectedDevice();
         }
+    }
+
+    public void AdjustCalibration(double deltaDb)
+    {
+        if (deltaDb != -0.5 && deltaDb != 0.5) return;
+        _calibrationOffsetDb = Math.Clamp(_calibrationOffsetDb + deltaDb, -24, 24);
+        SaveSettings();
     }
 
     public void SetChannelMode(string mode)
@@ -279,8 +290,9 @@ public sealed class AudioMeterService : IDisposable
         }
 
         if (valid == 0) return;
-        var rawRmsDb = ToDb(Math.Sqrt(sumSquares / valid));
-        var peakDb = ToDb(peak);
+        var rawRmsDb = ToDb(Math.Sqrt(sumSquares / valid)) + _calibrationOffsetDb;
+        var rawPeakDb = ToDb(peak);
+        var peakDb = rawPeakDb + _calibrationOffsetDb;
         var now = DateTime.UtcNow;
         var elapsed = _lastReadingUtc == DateTime.MinValue ? 0.05 : Math.Clamp((now - _lastReadingUtc).TotalSeconds, 0.01, 0.25);
         _lastReadingUtc = now;
@@ -300,11 +312,11 @@ public sealed class AudioMeterService : IDisposable
         }
 
         _maximumPeakDb = Math.Max(_maximumPeakDb, peakDb);
-        if (peakDb >= -0.1) Interlocked.Increment(ref _clippingCount);
+        if (rawPeakDb >= -0.1) Interlocked.Increment(ref _clippingCount);
 
         var level = Math.Clamp((_smoothedRmsDb + 60.0) / 60.0 * 100.0, 0, 100);
         ReadingAvailable?.Invoke(new AudioMeterReading(_smoothedRmsDb, peakDb, level,
-            Classify(_peakHoldDb), _peakHoldDb, _maximumPeakDb, _clippingCount, ToDb(leftPeak), ToDb(rightPeak)));
+            Classify(_peakHoldDb), _peakHoldDb, _maximumPeakDb, _clippingCount, ToDb(leftPeak) + _calibrationOffsetDb, ToDb(rightPeak) + _calibrationOffsetDb));
     }
 
     private string Classify(double db)
@@ -349,7 +361,8 @@ public sealed class AudioMeterService : IDisposable
                 ReferenceOffsetDb = _referenceOffsetDb,
                 InputDeviceId = _selectedDeviceId,
                 SpeedMode = _speedMode,
-                ChannelMode = _channelMode
+                ChannelMode = _channelMode,
+                CalibrationOffsetDb = _calibrationOffsetDb
             }));
         }
         catch { }
