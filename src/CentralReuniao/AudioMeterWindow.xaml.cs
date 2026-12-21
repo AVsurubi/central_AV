@@ -30,6 +30,7 @@ public partial class AudioMeterWindow : Window
 
         UpdateReferenceText(_audio.ReferenceOffsetDb);
         SpeedCombo.SelectedIndex = _audio.SpeedMode == "Rápido" ? 0 : _audio.SpeedMode == "Lento" ? 2 : 1;
+        ChannelCombo.SelectedIndex = _audio.ChannelMode == "Esquerdo" ? 1 : _audio.ChannelMode == "Direito" ? 2 : 0;
         RefreshInputDevices(false);
         UpdateDeviceStatus(_audio.CurrentDeviceName, _audio.IsDeviceConnected, _audio.CurrentDeviceStatus);
         Closed += (_, _) =>
@@ -190,6 +191,12 @@ public partial class AudioMeterWindow : Window
     }
 
     private void RefreshDevices_Click(object sender, RoutedEventArgs e) => RefreshInputDevices(true);
+
+    private void ChannelCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ChannelCombo.SelectedItem is ComboBoxItem item && item.Content is string mode)
+            _audio.SetChannelMode(mode);
+    }
 
     private void SpeedCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
