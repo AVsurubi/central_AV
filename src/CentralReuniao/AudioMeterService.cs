@@ -5,7 +5,7 @@ using System.Text.Json;
 
 namespace CentralReuniao;
 
-public readonly record struct AudioMeterReading(double RmsDb, double PeakDb, double LevelPercent, string Status);
+public readonly record struct AudioMeterReading(double RmsDb, double PeakDb, double LevelPercent, string Status, double PeakHoldDb, double MaximumPeakDb, int ClippingCount);
 
 public sealed record AudioInputDevice(string Id, string Name, bool IsDefault)
 {
@@ -19,6 +19,7 @@ public sealed class AudioMeterService : IDisposable
     {
         public int ReferenceOffsetDb { get; set; }
         public string? InputDeviceId { get; set; }
+        public string SpeedMode { get; set; } = "Médio";
     }
 
     private WasapiCapture? _capture;
@@ -27,6 +28,13 @@ public sealed class AudioMeterService : IDisposable
     private bool _started;
     private int _referenceOffsetDb;
     private string _selectedDeviceId = string.Empty;
+    private string _speedMode = "Médio";
+    private double _peakHoldDb = -120;
+    private double _maximumPeakDb = -120;
+    private double _smoothedRmsDb = -120;
+    private int _clippingCount;
+    private DateTime _holdUntilUtc = DateTime.MinValue;
+    private DateTime _lastReadingUtc = DateTime.MinValue;
 
     public event Action<AudioMeterReading>? ReadingAvailable;
     public event Action<string>? CaptureStatusChanged;
@@ -34,6 +42,10 @@ public sealed class AudioMeterService : IDisposable
     public event Action<string, bool, string>? InputDeviceStatusChanged;
 
     public int ReferenceOffsetDb => _referenceOffsetDb;
+    public string SpeedMode => _speedMode;
+    public double PeakHoldDb => _peakHoldDb;
+    public double MaximumPeakDb => _maximumPeakDb;
+    public int ClippingCount => _clippingCount;
     public string SelectedDeviceId => _selectedDeviceId;
     public string CurrentDeviceName { get; private set; } = "Nenhum dispositivo";
     public bool IsDeviceConnected { get; private set; }
@@ -48,6 +60,7 @@ public sealed class AudioMeterService : IDisposable
                 var settings = JsonSerializer.Deserialize<MeterSettings>(File.ReadAllText(SettingsPath));
                 _referenceOffsetDb = Math.Clamp(settings?.ReferenceOffsetDb ?? 0, -60, 60);
                 _selectedDeviceId = settings?.InputDeviceId ?? string.Empty;
+                _speedMode = NormalizeSpeed(settings?.SpeedMode ?? "Médio");
             }
         }
         catch
@@ -133,6 +146,25 @@ public sealed class AudioMeterService : IDisposable
             StartSelectedDevice();
         }
     }
+
+    public void SetSpeedMode(string mode)
+    {
+        var normalized = NormalizeSpeed(mode);
+        if (_speedMode == normalized) return;
+        _speedMode = normalized;
+        SaveSettings();
+    }
+
+    public void ResetStatistics()
+    {
+        _maximumPeakDb = -120;
+        _peakHoldDb = -120;
+        _clippingCount = 0;
+        _holdUntilUtc = DateTime.MinValue;
+        _lastReadingUtc = DateTime.MinValue;
+    }
+
+    private static string NormalizeSpeed(string? mode) => mode is "Rápido" or "Lento" ? mode : "Médio";
 
     public void AdjustReference(int deltaDb)
     {
@@ -226,10 +258,32 @@ public sealed class AudioMeterService : IDisposable
         }
 
         if (valid == 0) return;
-        var rmsDb = ToDb(Math.Sqrt(sumSquares / valid));
+        var rawRmsDb = ToDb(Math.Sqrt(sumSquares / valid));
         var peakDb = ToDb(peak);
-        var level = Math.Clamp((rmsDb + 60.0) / 60.0 * 100.0, 0, 100);
-        ReadingAvailable?.Invoke(new AudioMeterReading(rmsDb, peakDb, level, Classify(rmsDb)));
+        var now = DateTime.UtcNow;
+        var elapsed = _lastReadingUtc == DateTime.MinValue ? 0.05 : Math.Clamp((now - _lastReadingUtc).TotalSeconds, 0.01, 0.25);
+        _lastReadingUtc = now;
+
+        var smoothing = _speedMode == "Rápido" ? 0.82 : _speedMode == "Lento" ? 0.24 : 0.48;
+        _smoothedRmsDb = _smoothedRmsDb <= -119 ? rawRmsDb : _smoothedRmsDb + (rawRmsDb - _smoothedRmsDb) * smoothing;
+
+        if (peakDb > _peakHoldDb)
+        {
+            _peakHoldDb = peakDb;
+            _holdUntilUtc = now.AddSeconds(1.5);
+        }
+        else if (now > _holdUntilUtc)
+        {
+            var releaseDbPerSecond = _speedMode == "Rápido" ? 18.0 : _speedMode == "Lento" ? 5.0 : 10.0;
+            _peakHoldDb = Math.Max(peakDb, _peakHoldDb - releaseDbPerSecond * elapsed);
+        }
+
+        _maximumPeakDb = Math.Max(_maximumPeakDb, peakDb);
+        if (peakDb >= -0.1) Interlocked.Increment(ref _clippingCount);
+
+        var level = Math.Clamp((_smoothedRmsDb + 60.0) / 60.0 * 100.0, 0, 100);
+        ReadingAvailable?.Invoke(new AudioMeterReading(_smoothedRmsDb, peakDb, level,
+            Classify(_peakHoldDb), _peakHoldDb, _maximumPeakDb, _clippingCount));
     }
 
     private string Classify(double db)
@@ -272,7 +326,8 @@ public sealed class AudioMeterService : IDisposable
             File.WriteAllText(SettingsPath, JsonSerializer.Serialize(new MeterSettings
             {
                 ReferenceOffsetDb = _referenceOffsetDb,
-                InputDeviceId = _selectedDeviceId
+                InputDeviceId = _selectedDeviceId,
+                SpeedMode = _speedMode
             }));
         }
         catch { }
