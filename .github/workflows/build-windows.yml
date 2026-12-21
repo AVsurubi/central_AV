@@ -2,7 +2,7 @@ name: Build Windows app
 
 on:
   push:
-    branches: [ main, nova-alternancia-apresentacao, estavel-76-medidor, estavel-76-icone, melhoria-selecao-dispositivo-audio, melhoria-botao-unico-zoom-jw ]
+    branches: [ main, nova-alternancia-apresentacao, estavel-76-medidor, estavel-76-icone, melhoria-selecao-dispositivo-audio, melhoria-botao-unico-zoom-jw, melhoria-retencao-pico-medidor ]
   workflow_dispatch:
 
 permissions:
