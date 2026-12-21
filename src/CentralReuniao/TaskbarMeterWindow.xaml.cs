@@ -38,6 +38,8 @@ public partial class TaskbarMeterWindow : Window
     private void OnReadingAvailable(AudioMeterReading reading) => Dispatcher.InvokeAsync(() =>
     {
         CompactLevelBar.Value = reading.LevelPercent;
+        var compactWidth = Math.Max(0, CompactPeakCanvas.ActualWidth - CompactPeakMarker.Width);
+        Canvas.SetLeft(CompactPeakMarker, Math.Clamp((reading.PeakHoldDb + 60.0) / 60.0, 0, 1) * compactWidth);
         CompactDbText.Text = $"{reading.RmsDb:0.0} dBFS";
         CompactStatusText.Text = reading.Status;
         var color = StatusColor(reading.Status);
