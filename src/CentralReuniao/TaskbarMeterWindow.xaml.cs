@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.IO;
 
 namespace CentralReuniao;
 
@@ -63,13 +64,45 @@ public partial class TaskbarMeterWindow : Window
 
     private void OpenMeter_Click(object sender, MouseButtonEventArgs e)
     {
-        if (_fullMeterWindow is null || !_fullMeterWindow.IsVisible)
+        try
         {
-            _fullMeterWindow = new AudioMeterWindow(_audio);
-            _fullMeterWindow.Closed += (_, _) => _fullMeterWindow = null;
-            _fullMeterWindow.Show();
+            if (_fullMeterWindow is null || !_fullMeterWindow.IsVisible)
+            {
+                var window = new AudioMeterWindow(_audio);
+                window.Closed += (_, _) =>
+                {
+                    if (ReferenceEquals(_fullMeterWindow, window))
+                        _fullMeterWindow = null;
+                };
+                _fullMeterWindow = window;
+                window.Show();
+            }
+
+            _fullMeterWindow?.Activate();
         }
-        _fullMeterWindow.Activate();
+        catch (Exception ex)
+        {
+            _fullMeterWindow = null;
+
+            try
+            {
+                var logDirectory = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "CentralReuniao");
+                Directory.CreateDirectory(logDirectory);
+                File.AppendAllText(
+                    Path.Combine(logDirectory, "audio-meter-error.log"),
+                    $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] Falha ao abrir a janela completa do medidor:{Environment.NewLine}{ex}{Environment.NewLine}{Environment.NewLine}");
+            }
+            catch { }
+
+            MessageBox.Show(
+                "Não foi possível abrir a janela completa do medidor. A Central continuará aberta. " +
+                "O detalhe do erro foi salvo em %LOCALAPPDATA%\\CentralReuniao\\audio-meter-error.log.",
+                "Medidor de som",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
     }
 
     private void TogglePresentation_Click(object sender, RoutedEventArgs e)
