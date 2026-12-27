@@ -96,7 +96,7 @@ public partial class TaskbarMeterWindow : Window
             }
             catch { }
 
-            MessageBox.Show(
+            System.Windows.MessageBox.Show(
                 "Não foi possível abrir a janela completa do medidor. A Central continuará aberta. " +
                 "O detalhe do erro foi salvo em %LOCALAPPDATA%\\CentralReuniao\\audio-meter-error.log.",
                 "Medidor de som",
