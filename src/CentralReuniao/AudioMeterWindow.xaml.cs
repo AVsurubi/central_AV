@@ -200,12 +200,17 @@ public partial class AudioMeterWindow : Window
 
     private void ChannelCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        // O XAML pode disparar este evento durante InitializeComponent,
+        // antes de o serviço de áudio ser atribuído no construtor.
+        if (_audio is null) return;
         if (ChannelCombo.SelectedItem is ComboBoxItem item && item.Content is string mode)
             _audio.SetChannelMode(mode);
     }
 
     private void SpeedCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        // Evita acessar o serviço antes da conclusão da inicialização da janela.
+        if (_audio is null) return;
         if (SpeedCombo.SelectedItem is ComboBoxItem item && item.Content is string mode)
             _audio.SetSpeedMode(mode);
     }
